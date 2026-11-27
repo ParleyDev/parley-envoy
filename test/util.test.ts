@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { has, hasAny, Permissions, permissionName, RISKY } from '../src/parley/permissions.ts'
-import { clip, fillTemplate, formatDuration, parseDuration, tagName } from '../src/util.ts'
+import { absoluteUrl, clip, fillTemplate, formatDuration, parseDuration, tagName } from '../src/util.ts'
 
 test('parseDuration reads the usual ways of saying when', () => {
   assert.equal(parseDuration('10m'), 600_000)
@@ -52,4 +52,11 @@ test('permissions: Administrator has everything; hasAny for risky roles', () => 
   assert.ok(hasAny(String(Permissions.MANAGE_MESSAGES), RISKY))
   assert.ok(!hasAny(String(Permissions.SEND_MESSAGES | Permissions.VIEW_CHANNEL), RISKY))
   assert.equal(permissionName(Permissions.MODERATE_MEMBERS), 'Moderate members')
+})
+
+test('absoluteUrl puts Parley paths on Parley', () => {
+  assert.equal(absoluteUrl('https://app.runparley.com', '/api/images/abc'), 'https://app.runparley.com/api/images/abc')
+  assert.equal(absoluteUrl('http://localhost:18090', 'https://cdn.example.com/a.png'), 'https://cdn.example.com/a.png')
+  assert.equal(absoluteUrl('https://app.runparley.com', null), null)
+  assert.equal(absoluteUrl('https://app.runparley.com', ''), null)
 })

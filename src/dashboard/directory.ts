@@ -10,6 +10,7 @@ import type { Context } from '../bot.ts'
 import { ApiError } from '../parley/rest.ts'
 import { has, Permissions } from '../parley/permissions.ts'
 import type { Channel, Guild, Member, Role, User } from '../parley/types.ts'
+import { absoluteUrl } from '../util.ts'
 
 /** A channel's permission override for a role (or @everyone, whose id is the server's) or a member. */
 interface Overwrite { id: string; kind: 'role' | 'member'; allow: string | number; deny: string | number }
@@ -95,10 +96,10 @@ export class Directory {
     const out: Record<string, Person> = {}
     for (const id of new Set([...ids].filter((x): x is string => !!x))) {
       const m = members.find((x) => x.user_id === id)
-      if (m) { out[id] = { id, name: m.nickname || m.display_name, username: m.username, avatar_url: m.avatar_url ?? null }; continue }
+      if (m) { out[id] = { id, name: m.nickname || m.display_name, username: m.username, avatar_url: absoluteUrl(this.ctx.config.url, m.avatar_url) }; continue }
       try {
         const u = await this.cached(`user:${id}`, 600_000, () => this.ctx.rest.get<User>(`/users/${id}`))
-        out[id] = { id, name: u.display_name, username: u.username, avatar_url: u.avatar_url ?? null, left: true }
+        out[id] = { id, name: u.display_name, username: u.username, avatar_url: absoluteUrl(this.ctx.config.url, u.avatar_url), left: true }
       } catch (err) {
         if (!(err instanceof ApiError)) throw err
         out[id] = { id, name: 'Unknown user', username: '', avatar_url: null, left: true }

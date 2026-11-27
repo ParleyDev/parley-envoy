@@ -57,3 +57,9 @@ export function tagName(raw: string): string | null {
   const name = raw.trim().toLowerCase().replace(/\s+/g, '-')
   return /^[a-z0-9_-]{1,32}$/.test(name) ? name : null
 }
+
+/** A Parley media URL made absolute: Parley hands out paths like `/api/images/…`, which only work on its own site. */
+export function absoluteUrl(base: string, url: string | null | undefined): string | null {
+  if (!url) return null
+  try { return new URL(url, `${base}/`).toString() } catch { return null }
+}

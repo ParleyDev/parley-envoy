@@ -19,7 +19,7 @@ import { has, Permissions } from '../parley/permissions.ts'
 import { ApiError } from '../parley/rest.ts'
 import type { Guild, User } from '../parley/types.ts'
 import type { Activity, Session, Settings } from '../store.ts'
-import { clip, tagName } from '../util.ts'
+import { absoluteUrl, clip, tagName } from '../util.ts'
 import { Directory } from './directory.ts'
 import { HttpError, parseCookies, readBody, Router, securityHeaders, sendJson, serveStatic, setCookie, type Req } from './http.ts'
 
@@ -27,6 +27,9 @@ const SESSION = 'envoy_session'
 const SIGN_IN = 'envoy_signin'
 const WEEK = 7 * 86_400
 const SCOPES = 'identify guilds'
+/** The `state` on links that add Envoy to a server, so the callback knows it isn't a sign-in. */
+const ADDED = 'added'
+const ID = /^[0-9a-f-]{36}$/i
 /** What Envoy asks for when it's added to a server (see the README). */
 export const INVITE_PERMISSIONS = '805399558'
 
@@ -74,9 +77,13 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
   const { store, rest } = ctx
   const secure = config.publicUrl.startsWith('https://')
   const redirectUri = `${config.publicUrl}/auth/callback`
+  // Adding Envoy comes back to the dashboard (state ADDED): Parley appends the server it went to as guild_id.
   const inviteUrl = (guildId?: string) => `${ctx.config.url}/oauth2/authorize?${new URLSearchParams({
     client_id: config.clientId, scope: 'bot applications.commands', permissions: INVITE_PERMISSIONS, ...(guildId ? { guild_id: guildId } : {}),
+    response_type: 'code', redirect_uri: redirectUri, state: ADDED,
   })}`
+  /** Parley's image paths (`/api/images/…`) are relative to Parley, not to the dashboard. */
+  const media = (url: string | null | undefined) => absoluteUrl(ctx.config.url, url)
   /** Sign-ins on their way through Parley: state → where to go after. */
   const pending = new Map<string, { next: string; at: number }>()
 
@@ -124,6 +131,12 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
 
   router.on('GET', '/auth/callback', async (req) => {
     const state = req.query.get('state') ?? ''
+    // Back from adding Envoy to a server: nothing to sign in, the code is for the bot scope. Show that server.
+    if (state === ADDED) {
+      dir.invalidate()
+      const gid = req.query.get('guild_id') ?? ''
+      return redirect(req.res, !req.query.get('error') && ID.test(gid) ? `/servers/${gid}` : '/servers')
+    }
     const want = pending.get(state)
     pending.delete(state)
     setCookie(req.res, SIGN_IN, '', { maxAge: 0, secure, path: '/auth' })
@@ -155,7 +168,7 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
   // --- who and where
   router.on('GET', '/api/session', async (req) => {
     const s = sessionOf(req)
-    return { user: s?.user ?? null, bot: { id: ctx.me.id, name: ctx.me.display_name, avatar_url: ctx.me.avatar_url ?? null }, invite_url: inviteUrl(), parley_url: ctx.config.url }
+    return { user: s ? { ...s.user, avatar_url: media(s.user.avatar_url) } : null, bot: { id: ctx.me.id, name: ctx.me.display_name, avatar_url: media(ctx.me.avatar_url) }, invite_url: inviteUrl(), parley_url: ctx.config.url }
   })
 
   router.on('GET', '/api/guilds', async (req) => {
@@ -172,7 +185,7 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
       const here = envoy.has(g.id)
       const perms = here ? await dir.permissions(g.id, s.user_id).catch(() => null) : null
       return {
-        id: g.id, name: g.name, icon_url: g.icon_url ?? null, owner: g.owner_id === s.user_id, envoy: here,
+        id: g.id, name: g.name, icon_url: media(g.icon_url), owner: g.owner_id === s.user_id, envoy: here,
         manageable: here ? !!perms && has(perms, Permissions.MANAGE_GUILD) : g.owner_id === s.user_id ? true : null,
         invite_url: here ? null : inviteUrl(g.id),
       }
@@ -190,7 +203,7 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
     const menuRoles = new Set(menus.flatMap((m) => m.roles))
     const blocked = roles.filter((r) => menuRoles.has(r.id) && r.position >= botTop).map((r) => r.id)
     return {
-      guild: { id: guild.id, name: guild.name, icon_url: guild.icon_url ?? null, owner_id: guild.owner_id, member_count: members.length },
+      guild: { id: guild.id, name: guild.name, icon_url: media(guild.icon_url), owner_id: guild.owner_id, member_count: members.length },
       settings: withDefaults(settings),
       channels: channels.filter((c) => c.kind === 'text' || c.kind === 'announcement').map((c) => ({ id: c.id, name: c.name, kind: c.kind, position: (c as { position?: number }).position ?? 0, parent_id: (c as { parent_id?: string | null }).parent_id ?? null })),
       categories: channels.filter((c) => c.kind === 'category').map((c) => ({ id: c.id, name: c.name })),
@@ -198,7 +211,7 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
         id: r.id, name: r.name, color: (r as { color?: string | null }).color ?? null, position: r.position,
         managed: !!r.managed_app_id, problem: roleProblem(gid, r)?.replace(/\*\*/g, '') ?? null, above_bot: r.position >= botTop,
       })),
-      bot: { id: ctx.me.id, name: ctx.me.display_name, avatar_url: ctx.me.avatar_url ?? null, role_id: botRole?.id ?? null, top_position: botTop },
+      bot: { id: ctx.me.id, name: ctx.me.display_name, avatar_url: media(ctx.me.avatar_url), role_id: botRole?.id ?? null, top_position: botTop },
       me: { permissions: perms, manage_messages: can(Permissions.MANAGE_MESSAGES), moderate: can(Permissions.MODERATE_MEMBERS), manage_roles: can(Permissions.MANAGE_ROLES) },
       counts: { open_reports: store.openReports(gid), tags: store.allTags(gid).length, reminders: store.guildReminders(gid).length, role_menus: menus.length },
       blocked_roles: blocked,
