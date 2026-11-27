@@ -63,17 +63,22 @@ export class Gateway {
       if (ev.t === 'READY' || ev.t === 'RESUMED') { this.retryIn = 1000; this.failures = 0 }
       try { this.onEvent(ev.t, ev.d) } catch (err) { console.error(`[gateway] ${ev.t} handler failed:`, err) }
     }
-    ws.onclose = (e) => {
-      if (this.stopped) return
+    let ended = false
+    const lost = (why: string) => {
+      if (ended || this.stopped) return
+      ended = true
       // Back off (1 s, 2 s, 4 s… up to a minute) with a little jitter, then resume.
       const wait = this.retryIn + Math.floor(Math.random() * 500)
-      console.warn(`[gateway] disconnected (${e.code}${e.reason ? `: ${e.reason}` : ''}); reconnecting in ${Math.round(wait / 1000)} s`)
+      console.warn(`[gateway] ${why}; reconnecting in ${Math.round(wait / 1000)} s`)
       this.retryIn = Math.min(this.retryIn * 2, 60_000)
       // Refused before getting anywhere, again and again: usually a privileged intent that isn't switched on.
       if (++this.failures === 3) console.warn('[gateway] the gateway keeps refusing the connection. Check that the privileged intents asked for are switched on for the app (User Settings → Applications → your app → Privileged gateway intents).')
       setTimeout(() => this.connect(), wait)
     }
-    ws.onerror = () => { /* onclose follows and reconnects */ }
+    ws.onclose = (e) => lost(`disconnected (${e.code}${e.reason ? `: ${e.reason}` : ''})`)
+    // A refused connection (Parley answers the handshake with an error, e.g. a privileged intent that isn't switched
+    // on) fires only `error` in Node, never `close`: without this, nothing reconnects and Envoy quietly exits.
+    ws.onerror = () => { if (ws.readyState !== WebSocket.OPEN) lost("couldn't connect") }
   }
 
   close() {
