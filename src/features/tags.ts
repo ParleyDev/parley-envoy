@@ -33,6 +33,7 @@ export function tags(ctx: Context): Feature {
           const tag = name ? store.tag(i.guildId, name) : undefined
           if (!tag) throw new UserError(`There's no tag called "${i.option<string>('name')}". Moderators can add it with /tag-edit.`)
           store.useTag(i.guildId, tag.name)
+          store.logActivity(i.guildId, 'tag', { actor: i.user.id, detail: tag.name })
           const who = i.option<string>('for')
           await i.reply(who ? `<@${who}> ${tag.content}` : tag.content)
         },

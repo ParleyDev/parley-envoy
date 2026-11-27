@@ -30,6 +30,7 @@ export function reminders(ctx: Context): Feature {
           } catch (err) { console.warn(`[remind] couldn't deliver reminder ${r.id}:`, (err as Error).message) }
         }
         store.deleteReminder(r.id)
+        if (r.guild_id) store.logActivity(r.guild_id, 'reminded', { target: r.user_id })
       }
     } finally { running = false }
   }
@@ -48,7 +49,8 @@ export function reminders(ctx: Context): Feature {
         if (ms < 60_000 || ms > MAX) throw new UserError('Pick a time between 1 minute and 30 days.')
         if (store.pendingReminders(i.user.id) >= PER_PERSON) throw new UserError(`You have ${PER_PERSON} reminders waiting already.`)
         const text = clip((i.option<string>('about') ?? '').trim(), 500)
-        const id = store.addReminder(i.user.id, i.channelId, text, Date.now() + ms)
+        const id = store.addReminder(i.user.id, i.channelId, text, Date.now() + ms, i.guildId)
+        if (i.guildId) store.logActivity(i.guildId, 'remind', { actor: i.user.id, detail: formatDuration(ms) })
         await i.reply({
           content: `Okay, in ${formatDuration(ms)} I'll remind you: ${text}`,
           components: [{ type: 1, components: [{ type: 2, style: 2, label: 'Cancel', custom_id: `remind-cancel:${id}` }] }],

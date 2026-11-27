@@ -1,5 +1,8 @@
 node_modules
+**/node_modules
 .env
 *.db*
 .git
 test
+web/dist
+*.tsbuildinfo

@@ -7,6 +7,7 @@
  */
 import { Dispatcher, type Command, type Context, type Feature } from './bot.ts'
 import { loadConfig } from './config.ts'
+import { dashboard } from './dashboard/index.ts'
 import { info } from './features/info.ts'
 import { moderation } from './features/moderation.ts'
 import { reminders } from './features/reminders.ts'
@@ -47,6 +48,7 @@ const features: Feature[] = [
   tags(ctx),
   reminders(ctx),
   info(ctx, () => all),
+  dashboard(ctx),
 ]
 all = features.flatMap((f) => f.commands ?? [])
 const dispatcher = new Dispatcher(ctx, features)

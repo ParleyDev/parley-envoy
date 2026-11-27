@@ -2,7 +2,7 @@
   "name": "parley-envoy",
   "version": "0.1.0",
   "private": true,
-  "description": "An example Parley bot: moderation, reports, welcomes, role menus, saved replies and reminders.",
+  "description": "An example Parley bot with a web dashboard: moderation, reports, welcomes, role menus, saved replies and reminders.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -11,7 +11,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/index.ts",
     "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch src/index.ts",
-    "check": "tsc",
+    "build": "npm --prefix web ci --no-audit --no-fund && npm --prefix web run build",
+    "dev:web": "npm --prefix web run dev",
+    "check": "tsc && npm --prefix web run check",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts"
   },
   "devDependencies": {

@@ -12,8 +12,18 @@ import { fillTemplate } from '../util.ts'
 
 export const DEFAULT_WELCOME = 'Welcome to **{server}**, {user}! 👋'
 
+/** Post the server's welcome for someone, if welcomes are on. Returns whether it posted. */
+export async function sendWelcome(ctx: Context, guildId: string, userId: string, displayName: string): Promise<boolean> {
+  const s = ctx.store.settings(guildId)
+  if (!s.welcome_channel) return false
+  const guild = await ctx.rest.get<Guild>(`/guilds/${guildId}`)
+  const content = fillTemplate(s.welcome_message ?? DEFAULT_WELCOME, { user: `<@${userId}>`, name: displayName, server: guild.name })
+  await ctx.rest.post(`/channels/${s.welcome_channel}/messages`, { content })
+  return true
+}
+
 export function welcome(ctx: Context): Feature {
-  const { rest, store } = ctx
+  const { store } = ctx
 
   function card(guildId: string): MessageData {
     const s = store.settings(guildId)
@@ -36,13 +46,8 @@ export function welcome(ctx: Context): Feature {
     }
   }
 
-  async function post(guildId: string, userId: string, displayName: string) {
-    const s = store.settings(guildId)
-    if (!s.welcome_channel) return
-    const guild = await rest.get<Guild>(`/guilds/${guildId}`)
-    const content = fillTemplate(s.welcome_message ?? DEFAULT_WELCOME, { user: `<@${userId}>`, name: displayName, server: guild.name })
-    await rest.post(`/channels/${s.welcome_channel}/messages`, { content })
-  }
+  const post = (guildId: string, userId: string, displayName: string) => sendWelcome(ctx, guildId, userId, displayName)
+  const changed = (i: Interaction, what: string) => store.logActivity(i.guildId!, 'settings', { actor: i.user.id, detail: what })
 
   const manage = (i: Interaction) => requirePermission(i, Permissions.MANAGE_GUILD)
 
@@ -57,7 +62,10 @@ export function welcome(ctx: Context): Feature {
       async run(i) {
         manage(i)
         const logs = i.option<string>('logs'), hello = i.option<string>('welcome')
-        if (logs || hello) store.updateSettings(i.guildId!, { ...(logs ? { log_channel: logs } : {}), ...(hello ? { welcome_channel: hello } : {}) })
+        if (logs || hello) {
+          store.updateSettings(i.guildId!, { ...(logs ? { log_channel: logs } : {}), ...(hello ? { welcome_channel: hello } : {}) })
+          changed(i, [logs && 'mod log', hello && 'welcome channel'].filter(Boolean).join(' and '))
+        }
         await i.reply(card(i.guildId!), { ephemeral: true })
       },
     }],
@@ -78,9 +86,11 @@ export function welcome(ctx: Context): Feature {
             return i.update(card(gid))
           case 'welcome-off':
             store.updateSettings(gid, { welcome_channel: null })
+            changed(i, 'welcomes off')
             return i.update(card(gid))
           case 'log-off':
             store.updateSettings(gid, { log_channel: null })
+            changed(i, 'mod log off')
             return i.update(card(gid))
         }
         throw new UserError('That button is out of date. Run /setup again.')
@@ -92,6 +102,7 @@ export function welcome(ctx: Context): Feature {
         manage(i)
         const text = i.field('text').trim()
         store.updateSettings(i.guildId!, { welcome_message: text && text !== DEFAULT_WELCOME ? text : null })
+        changed(i, 'welcome message')
         await i.reply({ ...card(i.guildId!), content: 'Saved.' }, { ephemeral: true })
       },
     },
@@ -99,8 +110,13 @@ export function welcome(ctx: Context): Feature {
     events: {
       async GUILD_MEMBER_ADD(m: Member) {
         if (m.user_id === ctx.me.id) return
-        try { await post(m.guild_id, m.user_id, m.nickname || m.display_name) }
+        store.logActivity(m.guild_id, 'join', { target: m.user_id })
+        try { if (await post(m.guild_id, m.user_id, m.nickname || m.display_name)) store.logActivity(m.guild_id, 'welcome', { target: m.user_id }) }
         catch (err) { console.warn(`[welcome] couldn't greet in ${m.guild_id}:`, (err as Error).message) }
+      },
+      async GUILD_MEMBER_REMOVE(d: { guild_id: string; user_id?: string; user?: { id: string } }) {
+        const id = d.user_id ?? d.user?.id
+        if (id && id !== ctx.me.id) store.logActivity(d.guild_id, 'leave', { target: id })
       },
     },
   }

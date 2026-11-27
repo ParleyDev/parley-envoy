@@ -34,7 +34,9 @@ export function moderation(ctx: Context): Feature {
   /** "by Sam: reason", so the audit log and the person's warnings say who used the bot. */
   const why = (i: Interaction, reason: string) => clip(`${i.user.display_name}: ${reason || 'no reason given'}`, 500)
 
-  async function logAction(i: Interaction, title: string, target: string, name: string, reason: string, color: number) {
+  /** Into the mod log channel, and the activity log the dashboard shows (`kind`, and `extra` before the reason). */
+  async function logAction(i: Interaction, kind: string, title: string, target: string, name: string, reason: string, color: number, extra = '') {
+    ctx.store.logActivity(i.guildId!, kind, { actor: i.user.id, target, detail: [extra, reason].filter(Boolean).join(' · ') })
     await modLog(ctx, i.guildId!, { embeds: [embed({
       title, color,
       fields: [
@@ -59,7 +61,7 @@ export function moderation(ctx: Context): Feature {
           const { target, name, reason } = await prepare(i, Permissions.MODERATE_MEMBERS)
           await rest.post(`/guilds/${i.guildId}/members/${target}/warnings`, { reason: why(i, reason) })
           const count = (await rest.get<Warning[]>(`/guilds/${i.guildId}/members/${target}/warnings`)).length
-          await logAction(i, `Warning #${count}`, target, name, reason, Colors.warn)
+          await logAction(i, 'warn', `Warning #${count}`, target, name, reason, Colors.warn, `#${count}`)
           await i.editReply(`Warned **${name}**. That's warning ${count} on their record.`)
         },
       },
@@ -97,12 +99,12 @@ export function moderation(ctx: Context): Feature {
           const minutes = i.option<number>('duration')!
           if (minutes === 0) {
             await rest.delete(`/guilds/${i.guildId}/members/${target}/timeout`, { reason: why(i, reason) })
-            await logAction(i, 'Timeout lifted', target, name, reason, Colors.ok)
+            await logAction(i, 'untimeout', 'Timeout lifted', target, name, reason, Colors.ok)
             return i.editReply(`**${name}** can talk again.`)
           }
           await rest.put(`/guilds/${i.guildId}/members/${target}/timeout`, { minutes }, { reason: why(i, reason) })
           const length = formatDuration(minutes * 60_000)
-          await logAction(i, `Timed out for ${length}`, target, name, reason, Colors.warn)
+          await logAction(i, 'timeout', `Timed out for ${length}`, target, name, reason, Colors.warn, length)
           await i.editReply(`Timed out **${name}** for ${length}.`)
         },
       },
@@ -117,7 +119,7 @@ export function moderation(ctx: Context): Feature {
           const { target, name, reason } = await prepare(i, Permissions.KICK_MEMBERS)
           await tell(target, i.guildId!, `You were removed from **{server}**.${reason ? ` Reason: ${reason}` : ''}`)
           await rest.delete(`/guilds/${i.guildId}/members/${target}`, { reason: why(i, reason) })
-          await logAction(i, 'Kicked', target, name, reason, Colors.danger)
+          await logAction(i, 'kick', 'Kicked', target, name, reason, Colors.danger)
           await i.editReply(`Kicked **${name}**.`)
         },
       },
@@ -136,7 +138,7 @@ export function moderation(ctx: Context): Feature {
             reason: why(i, reason),
             delete_message_seconds: i.option<boolean>('delete_messages') ? 86_400 : 0,
           }, { reason: why(i, reason) })
-          await logAction(i, 'Banned', target, name, reason, Colors.danger)
+          await logAction(i, 'ban', 'Banned', target, name, reason, Colors.danger)
           await i.editReply(`Banned **${name}**.`)
         },
       },
@@ -151,6 +153,7 @@ export function moderation(ctx: Context): Feature {
         if (problem) throw new UserError(problem)
         const list = await rest.get<Warning[]>(`/guilds/${i.guildId}/members/${target}/warnings`)
         for (const w of list) await rest.delete(`/guilds/${i.guildId}/members/${target}/warnings/${w.id}`)
+        ctx.store.logActivity(i.guildId!, 'warnings-cleared', { actor: i.user.id, target, detail: `${list.length}` })
         await modLog(ctx, i.guildId!, { embeds: [embed({ title: 'Warnings cleared', color: Colors.ok, description: `<@${i.user.id}> cleared ${list.length} warning(s) of <@${target}>.` })] })
         await i.update({ content: `Cleared ${list.length} warning${list.length === 1 ? '' : 's'}.`, embeds: [], components: [] })
       },

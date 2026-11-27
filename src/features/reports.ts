@@ -2,36 +2,64 @@
  * "Report to mods": right-click a message → Apps → Report to mods.
  *
  * Shows: a message command; opening a form from it; saving state so buttons can stay short (custom_id is at most
- * 100 characters); buttons in the mod log that act and then update their own message; first-click-wins handling.
+ * 100 characters); buttons in the mod log that act and then update their own message; first-click-wins handling;
+ * the same action from the dashboard, which edits the log entry's embed and buttons through the REST API instead.
  */
-import { Colors, embed, messageLink, rankProblem, requirePermission, UserError, type Context, type Feature } from '../bot.ts'
-import type { Interaction } from '../parley/interaction.ts'
+import { Colors, embed, messageLink, rankProblem, UserError, type Context, type Feature } from '../bot.ts'
 import { Permissions } from '../parley/permissions.ts'
 import type { Embed, Message } from '../parley/types.ts'
 import { clip } from '../util.ts'
 
+export type ReportAction = 'delete' | 'timeout' | 'dismiss'
+
+const ACTIONS: Record<ReportAction, { outcome: string; color: number; perms: bigint[] }> = {
+  delete: { outcome: 'Message deleted', color: Colors.ok, perms: [Permissions.MANAGE_MESSAGES] },
+  timeout: { outcome: 'Timed out for 1 hour', color: Colors.ok, perms: [Permissions.MODERATE_MEMBERS] },
+  dismiss: { outcome: 'Dismissed', color: Colors.info, perms: [Permissions.MANAGE_MESSAGES, Permissions.MODERATE_MEMBERS] },
+}
+
+const handledEmbed = (original: Embed | undefined, who: string, outcome: string, color: number): Embed =>
+  ({ ...original, color, fields: [...(original?.fields ?? []), { name: 'Handled', value: `${outcome} by <@${who}>` }] })
+
+/**
+ * Act on a report: check the person may, claim it (the first moderator wins), do it, and reopen it if doing it
+ * failed. `can` says whether they hold a permission. Returns what happened, for the log entry.
+ */
+export async function handleReport(ctx: Context, guildId: string, id: number, action: ReportAction, actor: { id: string; name: string }, can: (perm: bigint) => boolean) {
+  const { rest, store } = ctx
+  const spec = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined
+  if (!spec) throw new UserError("That isn't something I can do with a report.")
+  if (!spec.perms.some(can)) throw new UserError(action === 'dismiss' ? 'Only moderators can handle reports.' : `You need the **${action === 'delete' ? 'Manage messages' : 'Moderate members'}** permission for that.`)
+  const report = store.report(id)
+  if (!report || report.guild_id !== guildId) throw new UserError("I can't find that report any more.")
+  if (action === 'timeout') {
+    const problem = await rankProblem(ctx, guildId, actor.id, report.author_id)
+    if (problem) throw new UserError(problem)
+  }
+  if (!store.closeReport(id, actor.id, spec.outcome)) throw new UserError(`Already handled: ${store.report(id)?.outcome ?? 'done'}.`)
+  try {
+    if (action === 'delete') await rest.delete(`/channels/${report.channel_id}/messages/${report.message_id}`, { reason: `Report #${id}, by ${actor.name}` })
+    if (action === 'timeout') await rest.put(`/guilds/${guildId}/members/${report.author_id}/timeout`, { minutes: 60 }, { reason: `Report #${id}, by ${actor.name}` })
+  } catch (err) { store.reopenReport(id); throw err }
+  store.logActivity(guildId, 'report-handled', { actor: actor.id, target: report.author_id, detail: `#${id} · ${spec.outcome}` })
+  return { report, outcome: spec.outcome, color: spec.color }
+}
+
+/**
+ * From outside an interaction (the dashboard): mark the log entry handled by editing its embed and removing its
+ * buttons. A bot can edit its own messages' embeds and buttons with PATCH.
+ */
+export async function markLogHandled(ctx: Context, reportId: number, who: string, outcome: string, color: number) {
+  const r = ctx.store.report(reportId)
+  if (!r?.log_channel_id || !r.log_message_id) return
+  try {
+    const msg = await ctx.rest.get<Message>(`/channels/${r.log_channel_id}/messages/${r.log_message_id}`)
+    await ctx.rest.patch(`/channels/${r.log_channel_id}/messages/${r.log_message_id}`, { embeds: [handledEmbed(msg.embeds?.[0] ?? undefined, who, outcome, color)], components: [] })
+  } catch (err) { console.warn(`[reports] couldn't update the log entry of report ${reportId}:`, (err as Error).message) }
+}
+
 export function reports(ctx: Context): Feature {
   const { rest, store } = ctx
-
-  const handledEmbed = (original: Embed | undefined, who: string, outcome: string, color: number): Embed =>
-    ({ ...original, color, fields: [...(original?.fields ?? []), { name: 'Handled', value: `${outcome} by <@${who}>` }] })
-
-  /** First click wins: mark the report handled, or explain that someone already did. */
-  function claim(i: Interaction, outcome: string) {
-    const id = Number(i.args[1])
-    const report = store.report(id)
-    if (!report || report.guild_id !== i.guildId) throw new UserError("I can't find that report any more.")
-    if (!store.closeReport(id, i.user.id, outcome)) throw new UserError(`Already handled: ${store.report(id)?.outcome ?? 'done'}.`)
-    return report
-  }
-
-  /**
-   * Mark the log entry handled: who did what, and no more buttons. A button's answer can rewrite the message it's on
-   * (an update), as long as it comes within 3 seconds, so the action itself has to be quick.
-   */
-  function finish(i: Interaction, outcome: string, color: number) {
-    return i.update({ embeds: [handledEmbed(i.message?.embeds?.[0] ?? undefined, i.user.id, outcome, color)], components: [] })
-  }
 
   return {
     commands: [{
@@ -57,9 +85,10 @@ export function reports(ctx: Context): Feature {
         const reason = i.field('why').trim()
         await i.defer({ ephemeral: true })
         const msg = await rest.get<Message>(`/channels/${channelId}/messages/${messageId}`)
-        const id = store.addReport({ guild_id: i.guildId!, channel_id: channelId, message_id: messageId, author_id: msg.author.id, reporter_id: i.user.id, reason })
+        const id = store.addReport({ guild_id: i.guildId!, channel_id: channelId, message_id: messageId, author_id: msg.author.id, reporter_id: i.user.id, reason, excerpt: clip(msg.content || '', 500) })
         const logChannel = store.settings(i.guildId!).log_channel!
-        await rest.post(`/channels/${logChannel}/messages`, {
+        store.logActivity(i.guildId!, 'report', { actor: i.user.id, target: msg.author.id, detail: `#${id} · ${clip(reason, 120)}` })
+        const posted = await rest.post<Message>(`/channels/${logChannel}/messages`, {
           embeds: [embed({
             title: `Report #${id}`,
             url: messageLink(ctx, i.guildId, channelId, messageId),
@@ -80,33 +109,17 @@ export function reports(ctx: Context): Feature {
             { type: 2, style: 5, label: 'Open', url: messageLink(ctx, i.guildId, channelId, messageId) },
           ] }],
         })
+        store.setReportLog(id, logChannel, posted.id)
         await i.editReply("Thanks. The moderators have been told. Only they can see your report.")
       },
     },
 
     components: {
+      // The log entry's buttons. Answering with an update rewrites the entry itself: who did what, no more buttons.
       async report(i) {
-        const action = i.args[2]
-        if (action === 'delete') {
-          requirePermission(i, Permissions.MANAGE_MESSAGES)
-          const r = claim(i, 'Message deleted')
-          try { await rest.delete(`/channels/${r.channel_id}/messages/${r.message_id}`, { reason: `Report #${r.id}` }) }
-          catch (err) { store.reopenReport(r.id); throw err }
-          return finish(i, 'Message deleted', Colors.ok)
-        }
-        if (action === 'timeout') {
-          requirePermission(i, Permissions.MODERATE_MEMBERS)
-          const pending = store.report(Number(i.args[1]))
-          const problem = pending && await rankProblem(ctx, i.guildId!, i.user.id, pending.author_id)
-          if (problem) throw new UserError(problem)
-          const r = claim(i, 'Timed out for 1 hour')
-          try { await rest.put(`/guilds/${r.guild_id}/members/${r.author_id}/timeout`, { minutes: 60 }, { reason: `Report #${r.id}, by ${i.user.display_name}` }) }
-          catch (err) { store.reopenReport(r.id); throw err }
-          return finish(i, 'Timed out for 1 hour', Colors.ok)
-        }
-        if (!i.can(Permissions.MANAGE_MESSAGES) && !i.can(Permissions.MODERATE_MEMBERS)) throw new UserError('Only moderators can handle reports.')
-        claim(i, 'Dismissed')
-        return finish(i, 'Dismissed', Colors.info)
+        if (!i.guildId) throw new UserError('Reports belong to servers.')
+        const { outcome, color } = await handleReport(ctx, i.guildId, Number(i.args[1]), i.args[2] as ReportAction, { id: i.user.id, name: i.user.display_name }, (p) => i.can(p))
+        return i.update({ embeds: [handledEmbed(i.message?.embeds?.[0] ?? undefined, i.user.id, outcome, color)], components: [] })
       },
     },
   }

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light first; .dark (on <html>) swaps the palette. Brand: Parley's violet, running into cyan. */
+:root {
+  --background: oklch(0.985 0.004 286);
+  --foreground: oklch(0.21 0.02 286);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --muted: oklch(0.955 0.008 286);
+  --muted-foreground: oklch(0.5 0.02 286);
+  --border: oklch(0.91 0.01 286);
+  --input: oklch(0.9 0.012 286);
+  --ring: oklch(0.6 0.2 285);
+  --primary: oklch(0.56 0.22 285);
+  --primary-foreground: oklch(0.99 0 0);
+  --accent: oklch(0.95 0.025 285);
+  --accent-foreground: oklch(0.35 0.15 285);
+  --success: oklch(0.62 0.16 155);
+  --warning: oklch(0.72 0.16 70);
+  --danger: oklch(0.6 0.22 25);
+  --info: oklch(0.65 0.14 230);
+  --brand-from: #7c6cff;
+  --brand-to: #22d3ee;
+  --glow: oklch(0.6 0.2 285 / 0.18);
+  --grid: oklch(0.5 0.02 286 / 0.06);
+}
+
+.dark {
+  --background: oklch(0.145 0.018 286);
+  --foreground: oklch(0.96 0.006 286);
+  --card: oklch(0.18 0.02 286);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.2 0.022 286);
+  --muted: oklch(0.225 0.02 286);
+  --muted-foreground: oklch(0.7 0.02 286);
+  --border: oklch(0.28 0.022 286);
+  --input: oklch(0.3 0.024 286);
+  --ring: oklch(0.68 0.19 285);
+  --primary: oklch(0.66 0.2 285);
+  --primary-foreground: oklch(0.99 0 0);
+  --accent: oklch(0.27 0.05 285);
+  --accent-foreground: oklch(0.9 0.06 285);
+  --success: oklch(0.72 0.16 155);
+  --warning: oklch(0.8 0.15 75);
+  --danger: oklch(0.68 0.2 22);
+  --info: oklch(0.74 0.13 225);
+  --glow: oklch(0.66 0.2 285 / 0.28);
+  --grid: oklch(0.9 0.02 286 / 0.045);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --animate-shimmer: shimmer 2.2s linear infinite;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-ping-slow: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  @keyframes shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+  @keyframes float { 0%, 100% { transform: translate3d(0, 0, 0) scale(1) } 50% { transform: translate3d(2%, -3%, 0) scale(1.06) } }
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: color-mix(in oklch, var(--primary) 35%, transparent); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--muted-foreground) 30%, transparent) transparent; }
+}
+
+/* Custom utilities (declared with @utility so hover:, group-hover: and data-[…]: variants work on them). */
+@utility text-gradient {
+  background: linear-gradient(100deg, var(--brand-from), var(--brand-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility bg-brand { background-color: var(--brand-from); background-image: linear-gradient(120deg, var(--brand-from), var(--brand-to)); }
+@utility bg-grid {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+@utility glass {
+  background: color-mix(in oklch, var(--card) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+@utility skeleton {
+  background: linear-gradient(90deg, var(--muted) 0%, color-mix(in oklch, var(--muted) 60%, var(--card)) 50%, var(--muted) 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+@utility tabular { font-variant-numeric: tabular-nums; }
+
+/* A gradient hairline around cards on hover. */
+.ring-brand { position: relative; }
+.ring-brand::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, color-mix(in oklch, var(--brand-from) 70%, transparent), transparent 40%, transparent 60%, color-mix(in oklch, var(--brand-to) 60%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .25s ease;
+}
+.ring-brand:hover::before { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* Smooth page changes where the browser supports view transitions. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
