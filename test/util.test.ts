@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { has, hasAny, Permissions, permissionName, RISKY } from '../src/parley/permissions.ts'
+import { clip, fillTemplate, formatDuration, parseDuration, tagName } from '../src/util.ts'
+
+test('parseDuration reads the usual ways of saying when', () => {
+  assert.equal(parseDuration('10m'), 600_000)
+  assert.equal(parseDuration('2h'), 7_200_000)
+  assert.equal(parseDuration('1d 6h'), 108_000_000)
+  assert.equal(parseDuration('1d6h'), 108_000_000)
+  assert.equal(parseDuration('1 week'), 604_800_000)
+  assert.equal(parseDuration('1 hour and 30 minutes'), 5_400_000)
+  assert.equal(parseDuration('1.5h'), 5_400_000)
+  assert.equal(parseDuration(' 90 MINS '), 5_400_000)
+})
+
+test("parseDuration refuses what it can't read", () => {
+  for (const s of ['', 'soon', '10', '10 parsecs', 'h', '0m', '5m extra']) assert.equal(parseDuration(s), null, s)
+})
+
+test('formatDuration keeps the two largest parts', () => {
+  assert.equal(formatDuration(60_000), '1 minute')
+  assert.equal(formatDuration(5_400_000), '1 hour 30 minutes')
+  assert.equal(formatDuration(108_000_000), '1 day 6 hours')
+  assert.equal(formatDuration(694_861_000), '1 week 1 day')
+  assert.equal(formatDuration(0), '0 seconds')
+})
+
+test('fillTemplate fills known placeholders and leaves others', () => {
+  assert.equal(fillTemplate('Hi {user}, welcome to {Server}! {unknown}', { user: '<@1>', server: 'Cosy' }), 'Hi <@1>, welcome to Cosy! {unknown}')
+})
+
+test('tagName tidies names and refuses odd ones', () => {
+  assert.equal(tagName(' Rules '), 'rules')
+  assert.equal(tagName('how to join'), 'how-to-join')
+  assert.equal(tagName('a'.repeat(33)), null)
+  assert.equal(tagName('emoji 🎉'), null)
+  assert.equal(tagName(''), null)
+})
+
+test('clip cuts long text with an ellipsis', () => {
+  assert.equal(clip('short', 10), 'short')
+  assert.equal(clip('a long sentence here', 10), 'a long se…')
+})
+
+test('permissions: Administrator has everything; hasAny for risky roles', () => {
+  const mod = String(Permissions.KICK_MEMBERS | Permissions.MODERATE_MEMBERS)
+  assert.ok(has(mod, Permissions.KICK_MEMBERS))
+  assert.ok(!has(mod, Permissions.BAN_MEMBERS))
+  assert.ok(has(String(Permissions.ADMINISTRATOR), Permissions.BAN_MEMBERS))
+  assert.ok(!has(null, Permissions.KICK_MEMBERS))
+  assert.ok(hasAny(String(Permissions.MANAGE_MESSAGES), RISKY))
+  assert.ok(!hasAny(String(Permissions.SEND_MESSAGES | Permissions.VIEW_CHANNEL), RISKY))
+  assert.equal(permissionName(Permissions.MODERATE_MEMBERS), 'Moderate members')
+})
