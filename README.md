@@ -112,8 +112,6 @@ Parley's bot API is close to Discord's, so most of what you know carries over. H
 
 - **No subcommands.** Option types 1 and 2 aren't supported, so Envoy uses `/tag`, `/tag-edit` and `/tag-delete` instead of `/tag show|edit|delete`.
 - **No `default_member_permissions`.** Commands show for everyone, so check permissions in code.
-- **A button on a private answer can't update that answer.** `update()` sends a new private answer instead (`src/parley/interaction.ts`).
-- **Bots can only change the text of their messages through `PATCH /channels/…/messages/…`.** Embeds and buttons can't be changed that way. To change them, update the message from one of its own buttons, as the reports do.
 - **The bot's role starts at the bottom of the role list.** Someone has to move it up before it can hand out roles.
 
 ## Develop

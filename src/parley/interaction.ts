@@ -73,14 +73,8 @@ export class Interaction {
     return this.callback(Reply.DEFER, opts.ephemeral ? { flags: EPHEMERAL } : undefined)
   }
 
-  /**
-   * Buttons and menus: change the message they're on instead of sending a new one. Parley can't update a private
-   * (ephemeral) answer this way, so a button on one gets a new private answer instead.
-   */
-  update(msg: MessageData) {
-    if (!this.raw.message) return this.reply(msg, { ephemeral: true })
-    return this.callback(Reply.UPDATE, msg)
-  }
+  /** Buttons and menus: change the message they're on (a private answer too) instead of sending a new one. */
+  update(msg: MessageData) { return this.callback(Reply.UPDATE, msg) }
 
   /** Buttons and menus: acknowledge without changing anything. */
   acknowledge() { return this.callback(Reply.ACK) }
