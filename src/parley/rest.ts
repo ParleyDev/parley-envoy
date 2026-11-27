@@ -62,3 +62,15 @@ export class Rest {
   patch<T = unknown>(path: string, body: unknown, opts?: RequestOptions) { return this.request<T>('PATCH', path, body, opts) }
   delete<T = unknown>(path: string, opts?: RequestOptions) { return this.request<T>('DELETE', path, undefined, opts) }
 }
+
+/**
+ * Why Parley refused (a 403), in words for a person: Parley's own reason when it gave one, else the usual cause.
+ * `who` is how the bot is named in the sentence ("I" in chat, "Envoy" on the dashboard).
+ */
+export function refusal(err: ApiError, who: 'I' | 'Envoy'): string {
+  const my = who === 'I' ? 'My' : 'Its'
+  if (err.code === 'rules_required') return `${who === 'I' ? "I haven't" : "Envoy hasn't"} accepted this server's rules, and the server requires that before anyone can post. Turn off the rules requirement, or update Parley (newer versions let bots through).`
+  const generic = !err.message || /^(forbidden|missing permissions?)$/i.test(err.message.trim())
+  const usual = `${my} role may need that permission, or to sit higher (Server Settings → Roles).`
+  return generic ? `Parley didn't let ${who === 'I' ? 'me' : 'Envoy'} do that. ${usual}` : `Parley didn't let ${who === 'I' ? 'me' : 'Envoy'} do that: ${err.message.replace(/\.?$/, '.')}`
+}

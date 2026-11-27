@@ -16,7 +16,7 @@ import { handleReport, markLogHandled, type ReportAction } from '../features/rep
 import { deleteRoleMenu, editRoleMenu, MAX_MENU_ROLES, postRoleMenu, roleProblem, type MenuInput } from '../features/roles.ts'
 import { DEFAULT_WELCOME, sendWelcome } from '../features/welcome.ts'
 import { has, Permissions } from '../parley/permissions.ts'
-import { ApiError } from '../parley/rest.ts'
+import { ApiError, refusal } from '../parley/rest.ts'
 import type { Guild, User } from '../parley/types.ts'
 import type { Activity, Session, Settings } from '../store.ts'
 import { absoluteUrl, clip, tagName } from '../util.ts'
@@ -430,7 +430,8 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
       if (err instanceof UserError) return sendJson(res, 400, { error: err.message.replace(/\*\*/g, '') })
       if (err instanceof ApiError) {
         const status = err.status === 403 ? 403 : err.status === 404 ? 404 : 502
-        const message = err.status === 403 ? "Parley didn't let Envoy do that. Its role may need that permission, or to sit higher (Server Settings → Roles)." : `Parley said: ${clip(err.message, 200)}`
+        if (err.status === 403) console.warn('[dashboard]', method, url.pathname, 'refused by Parley:', err.code ?? '', err.message)
+        const message = err.status === 403 ? refusal(err, 'Envoy') : `Parley said: ${clip(err.message, 200)}`
         return sendJson(res, status, { error: message })
       }
       console.error('[dashboard]', method, url.pathname, err)

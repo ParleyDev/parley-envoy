@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { has, hasAny, Permissions, permissionName, RISKY } from '../src/parley/permissions.ts'
+import { ApiError, refusal } from '../src/parley/rest.ts'
 import { absoluteUrl, clip, fillTemplate, formatDuration, parseDuration, tagName } from '../src/util.ts'
 
 test('parseDuration reads the usual ways of saying when', () => {
@@ -59,4 +60,10 @@ test('absoluteUrl puts Parley paths on Parley', () => {
   assert.equal(absoluteUrl('http://localhost:18090', 'https://cdn.example.com/a.png'), 'https://cdn.example.com/a.png')
   assert.equal(absoluteUrl('https://app.runparley.com', null), null)
   assert.equal(absoluteUrl('https://app.runparley.com', ''), null)
+})
+
+test('refusal explains a 403 with Parley’s reason when it gave one', () => {
+  assert.match(refusal(new ApiError(403, 'Forbidden'), 'Envoy'), /^Parley didn't let Envoy do that\. Its role may need/)
+  assert.match(refusal(new ApiError(403, 'Accept the server rules before chatting.', 'rules_required'), 'Envoy'), /^Envoy hasn't accepted this server's rules/)
+  assert.equal(refusal(new ApiError(403, 'Slow mode is on'), 'I'), "Parley didn't let me do that: Slow mode is on.")
 })

@@ -5,7 +5,7 @@
 import type { Config } from './config.ts'
 import { Interaction } from './parley/interaction.ts'
 import { permissionName } from './parley/permissions.ts'
-import { ApiError, type Rest } from './parley/rest.ts'
+import { ApiError, refusal, type Rest } from './parley/rest.ts'
 import type { CommandDefinition, Embed, Guild, InteractionPayload, Member, MessageData, Role, User } from './parley/types.ts'
 import type { Store } from './store.ts'
 
@@ -146,7 +146,7 @@ export class Dispatcher {
 function explain(err: unknown): string {
   if (err instanceof UserError) return err.message
   if (err instanceof ApiError) {
-    if (err.status === 403) return "Parley didn't let me do that. My role may need that permission, or to sit above theirs (Server Settings → Roles)."
+    if (err.status === 403) return refusal(err, 'I')
     if (err.status === 404) return "I couldn't find that. It may have been deleted, or I can't see it."
     return `Parley said: ${err.message}`
   }
