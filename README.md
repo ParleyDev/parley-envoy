@@ -16,7 +16,7 @@ The bot needs no installs to run: Node's own `fetch`, `WebSocket` and `node:sqli
 | Reports | Right-click a message → Apps → **Report to mods** | A message command that opens a form, mod-log buttons that act and then update their own message |
 | Quick info | Right-click a person → Apps → **Quick info** | A user command with a private, deferred answer |
 | Welcomes | `/setup welcome:#channel`, then **Edit welcome message** | A gateway event (`GUILD_MEMBER_ADD`), a form pre-filled with the current text |
-| Role menus | `/rolemenu title: role1: role2: …` | A select menu people use to give themselves roles, refusing roles with moderator powers |
+| Role menus | `/rolemenu title: role1: role2: … style: max: emojis:` | A select menu, or reaction roles (react to get a role, take the reaction off to give it back), optionally limited to one role (picking another swaps it) or up to a number. Roles with moderator powers are refused |
 | Saved replies | `/tag`, `/tag-edit`, `/tag-delete` | Autocomplete from the bot's own data, a form opened straight from a command |
 | Reminders | `/remind in:2h about:stretch` | Work on a timer that survives restarts, a Cancel button only its owner can use |
 | Server info | `/serverinfo`, `/help` | "Thinking…" first, then filling in the answer |
@@ -31,7 +31,7 @@ Sign in with your Parley account and pick a server you manage (Manage Server). F
 - **Moderation**: the mod log channel, and the history of warnings, timeouts, kicks, bans and reports.
 - **Reports**: delete the message, time its author out or dismiss it. The mod log entry in Parley updates too, and the first moderator to act wins, here or in Parley.
 - **Saved replies**: write, rename and delete them, with how often each is used.
-- **Role menus**: post a menu, then change its title or roles and the message in Parley changes in place. Roles with moderator powers are refused, and roles above Envoy's own are flagged.
+- **Role menus**: post a select menu or reaction roles (an emoji for each role, from the server's own emojis or any other), and choose how many of its roles each person can have: any number, just one, or up to a number. Change its title, roles, emojis or limit later and the message in Parley changes in place. Roles with moderator powers are refused, and roles above Envoy's own are flagged.
 - **Reminders**: what's waiting, counting down, and cancel any.
 
 It works on phones, follows your system's light or dark mode, and has a command palette: press **Ctrl K** (**⌘ K** on a Mac) to jump anywhere.
@@ -49,9 +49,9 @@ You need **Node 22.18 or newer**.
 3. **Switch on Server members** under **Privileged gateway intents**. Welcomes need it. To run without welcomes, set `ENVOY_NO_MEMBERS=1` instead.
 4. **Invite it to your server** with the app's **Bot invite link**, or open this link with your app's Client ID filled in:
    ```
-   https://app.runparley.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=805399558
+   https://app.runparley.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=805399622
    ```
-   That's View Channels, Send Messages, Embed Links, Read Message History, Manage Messages, Kick, Ban, Moderate Members (timeouts) and Manage Roles.
+   That's View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Manage Messages (also for taking reactions off in reaction role menus), Kick, Ban, Moderate Members (timeouts) and Manage Roles.
 5. **Move Envoy's role up.** In **Server Settings → Roles**, drag the Envoy role above the roles it should hand out, and above the people it should be able to moderate. A bot can only act on roles and members below its own role.
 6. **Configure and start it:**
    ```sh

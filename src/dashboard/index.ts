@@ -31,7 +31,7 @@ const SCOPES = 'identify guilds'
 const ADDED = 'added'
 const ID = /^[0-9a-f-]{36}$/i
 /** What Envoy asks for when it's added to a server (see the README). */
-export const INVITE_PERMISSIONS = '805399558'
+export const INVITE_PERMISSIONS = '805399622'
 
 /** Where to go after signing in: only a path on this site, not //host or /\host (browsers read both as another site). */
 export const safeNext = (next: string) => /^\/(?![/\\])[\w\-./?=&%]*$/.test(next)
@@ -196,7 +196,8 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
   // --- one server
   router.on('GET', '/api/guilds/:id', async (req) => {
     const { gid, perms, can } = await manage(req)
-    const [guild, roles, channels, members, botTop] = await Promise.all([dir.guild(gid), dir.roles(gid), dir.channels(gid), dir.members(gid), dir.topPosition(gid, ctx.me.id)])
+    const [guild, roles, channels, members, botTop, emojis] = await Promise.all([dir.guild(gid), dir.roles(gid), dir.channels(gid), dir.members(gid), dir.topPosition(gid, ctx.me.id),
+      ctx.rest.get<{ id: string; name: string; animated: boolean; url: string }[]>(`/guilds/${gid}/emojis`).catch(() => [])])
     const settings = store.settings(gid)
     const botRole = roles.find((r) => r.managed_app_id && members.find((m) => m.user_id === ctx.me.id)?.roles.includes(r.id))
     const menus = store.roleMenus(gid)
@@ -215,6 +216,8 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
       me: { permissions: perms, manage_messages: can(Permissions.MANAGE_MESSAGES), moderate: can(Permissions.MODERATE_MEMBERS), manage_roles: can(Permissions.MANAGE_ROLES) },
       counts: { open_reports: store.openReports(gid), tags: store.allTags(gid).length, reminders: store.guildReminders(gid).length, role_menus: menus.length },
       blocked_roles: blocked,
+      // For reaction role menus: the server's own emojis, with the token a reaction uses.
+      emojis: emojis.map((e) => ({ id: e.id, name: e.name, token: `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`, url: media(e.url) })),
       invite_url: inviteUrl(gid),
       parley_url: `${ctx.config.url}/channels/${gid}`,
     }
@@ -343,7 +346,9 @@ function listen(ctx: Context, config: DashboardConfig, dir: Directory) {
   const menuInput = async (req: Req) => {
     const b = await req.body<Partial<MenuInput> & { channel_id?: string }>()
     if (!Array.isArray(b.roles) || b.roles.some((r) => typeof r !== 'string')) throw new HttpError(400, 'Pick some roles.')
-    return { channel_id: b.channel_id, title: String(b.title ?? ''), description: String(b.description ?? ''), roles: b.roles as string[] }
+    if (b.emojis !== undefined && (!Array.isArray(b.emojis) || b.emojis.some((e) => typeof e !== 'string'))) throw new HttpError(400, 'Emojis must be a list.')
+    if (b.kind !== undefined && b.kind !== 'select' && b.kind !== 'reactions') throw new HttpError(400, 'A menu is a select menu or reactions.')
+    return { channel_id: b.channel_id, title: String(b.title ?? ''), description: String(b.description ?? ''), roles: b.roles as string[], kind: b.kind, max: b.max === undefined || b.max === null ? undefined : Number(b.max), emojis: b.emojis as string[] | undefined }
   }
 
   router.on('POST', '/api/guilds/:id/rolemenus', async (req) => {

@@ -59,7 +59,8 @@ console.log(`Registered ${all.length} commands for ${me.display_name}.`)
 // Members joining needs Server Members, a privileged intent: switch it on in the app's Bot settings, or leave
 // ENVOY_NO_MEMBERS=1 to run without welcomes.
 const wantsMembers = process.env.ENVOY_NO_MEMBERS !== '1'
-const intents = Intents.GUILDS | Intents.GUILD_MODERATION | (wantsMembers ? Intents.GUILD_MEMBERS : 0)
+// Reactions (not privileged) drive reaction roles.
+const intents = Intents.GUILDS | Intents.GUILD_MODERATION | Intents.GUILD_MESSAGE_REACTIONS | (wantsMembers ? Intents.GUILD_MEMBERS : 0)
 
 const events = new Map<string, ((d: any) => Promise<unknown>)[]>()
 for (const f of features) for (const [type, handler] of Object.entries(f.events ?? {})) events.set(type, [...(events.get(type) ?? []), handler])

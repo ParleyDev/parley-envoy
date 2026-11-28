@@ -82,6 +82,9 @@ const COLUMNS: [table: string, column: string, type: string][] = [
   ['reports', 'log_message_id', 'TEXT'],
   ['reports', 'handled_at', 'INTEGER'],
   ['reports', 'excerpt', 'TEXT'],
+  ['role_menus', 'kind', "TEXT NOT NULL DEFAULT 'select'"],
+  ['role_menus', 'max_picks', 'INTEGER NOT NULL DEFAULT 0'],
+  ['role_menus', 'emojis', "TEXT NOT NULL DEFAULT '[]'"],
 ]
 
 /**
@@ -89,7 +92,14 @@ const COLUMNS: [table: string, column: string, type: string][] = [
  * report-handled, join, leave, welcome, tag, remind, reminded, roles, settings.
  */
 export interface Activity { id: number; guild_id: string; kind: string; actor_id: string | null; target_id: string | null; detail: string; created_at: number }
-export interface RoleMenu { id: number; guild_id: string; channel_id: string; message_id: string; title: string; description: string; roles: string[]; created_by: string; created_at: number }
+/**
+ * A posted role menu. `kind` 'select' is a select menu; 'reactions' is a message people react to, with `emojis[i]` for
+ * `roles[i]`. `max_picks` is how many of its roles one person may have at once: 0 for any number, 1 for just one.
+ */
+export interface RoleMenu {
+  id: number; guild_id: string; channel_id: string; message_id: string; title: string; description: string; roles: string[]
+  kind: 'select' | 'reactions'; max_picks: number; emojis: string[]; created_by: string; created_at: number
+}
 export interface Session { user_id: string; user: { id: string; username: string; display_name: string; avatar_url?: string | null }; token: string; expires_at: number }
 
 export interface Settings { log_channel: string | null; welcome_channel: string | null; welcome_message: string | null }
@@ -270,13 +280,19 @@ export class Store {
 
   // --- role menus
   addRoleMenu(m: Omit<RoleMenu, 'id' | 'created_at'>): number {
-    return Number(this.db.prepare('INSERT INTO role_menus (guild_id, channel_id, message_id, title, description, roles, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(m.guild_id, m.channel_id, m.message_id, m.title, m.description, JSON.stringify(m.roles), m.created_by, Date.now()).lastInsertRowid)
+    return Number(this.db.prepare('INSERT INTO role_menus (guild_id, channel_id, message_id, title, description, roles, kind, max_picks, emojis, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(m.guild_id, m.channel_id, m.message_id, m.title, m.description, JSON.stringify(m.roles), m.kind, m.max_picks, JSON.stringify(m.emojis), m.created_by, Date.now()).lastInsertRowid)
   }
 
   private menu(row: unknown): RoleMenu {
-    const r = plain<RoleMenu & { roles: string }>(row)
-    return { ...r, roles: JSON.parse(r.roles) }
+    const r = plain<Omit<RoleMenu, 'roles' | 'emojis'> & { roles: string; emojis: string }>(row)
+    return { ...r, roles: JSON.parse(r.roles), emojis: JSON.parse(r.emojis), max_picks: Number(r.max_picks) }
+  }
+
+  /** The menu posted as this message, if any (reactions arrive with only the message). */
+  roleMenuByMessage(messageId: string): RoleMenu | undefined {
+    const r = this.db.prepare('SELECT * FROM role_menus WHERE message_id = ?').get(messageId)
+    return r ? this.menu(r) : undefined
   }
 
   roleMenu(id: number): RoleMenu | undefined {
@@ -288,8 +304,8 @@ export class Store {
     return this.db.prepare('SELECT * FROM role_menus WHERE guild_id = ? ORDER BY id DESC').all(guildId).map((r) => this.menu(r))
   }
 
-  updateRoleMenu(id: number, m: Pick<RoleMenu, 'title' | 'description' | 'roles'>) {
-    this.db.prepare('UPDATE role_menus SET title = ?, description = ?, roles = ? WHERE id = ?').run(m.title, m.description, JSON.stringify(m.roles), id)
+  updateRoleMenu(id: number, m: Pick<RoleMenu, 'title' | 'description' | 'roles' | 'max_picks' | 'emojis'>) {
+    this.db.prepare('UPDATE role_menus SET title = ?, description = ?, roles = ?, max_picks = ?, emojis = ? WHERE id = ?').run(m.title, m.description, JSON.stringify(m.roles), m.max_picks, JSON.stringify(m.emojis), id)
   }
 
   deleteRoleMenu(id: number) { this.db.prepare('DELETE FROM role_menus WHERE id = ?').run(id) }

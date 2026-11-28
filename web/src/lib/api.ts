@@ -37,6 +37,8 @@ export interface GuildDetail {
   me: { permissions: string; manage_messages: boolean; moderate: boolean; manage_roles: boolean }
   counts: { open_reports: number; tags: number; reminders: number; role_menus: number }
   blocked_roles: string[]
+  /** The server's own emojis, for reaction role menus: `token` is what a reaction uses. */
+  emojis: GuildEmoji[]
   invite_url: string
   parley_url: string
 }
@@ -48,5 +50,7 @@ export interface Report {
 }
 export interface Tag { name: string; content: string; author_id: string; updated_at: number; uses: number }
 export interface Reminder { id: number; user_id: string; channel_id: string; channel_name: string | null; text: string; due_at: number; created_at: number | null }
-export interface RoleMenu { id: number; channel_id: string; channel_name: string | null; message_id: string; title: string; description: string; roles: string[]; created_by: string; created_at: number; link: string }
+export interface GuildEmoji { id: string; name: string; token: string; url: string | null }
+/** `kind` 'reactions': `emojis[i]` gives `roles[i]`. `max_picks`: how many of its roles one person may hold (0 = any). */
+export interface RoleMenu { id: number; channel_id: string; channel_name: string | null; message_id: string; title: string; description: string; roles: string[]; kind: 'select' | 'reactions'; max_picks: number; emojis: string[]; created_by: string; created_at: number; link: string }
 export interface List<T> { items: T[]; people: People }

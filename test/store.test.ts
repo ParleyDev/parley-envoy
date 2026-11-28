@@ -98,9 +98,13 @@ test('tags: renaming keeps uses, and refuses a taken name', () => {
 
 test('role menus, reminders by server, and sessions', () => {
   const s = fresh()
-  const id = s.addRoleMenu({ guild_id: 'g', channel_id: 'c', message_id: 'm', title: 'Pronouns', description: '', roles: ['r1', 'r2'], created_by: 'u' })
-  s.updateRoleMenu(id, { title: 'Pronouns!', description: 'pick', roles: ['r2'] })
+  const id = s.addRoleMenu({ guild_id: 'g', channel_id: 'c', message_id: 'm', title: 'Pronouns', description: '', roles: ['r1', 'r2'], kind: 'select', max_picks: 0, emojis: [], created_by: 'u' })
+  s.updateRoleMenu(id, { title: 'Pronouns!', description: 'pick', roles: ['r2'], max_picks: 0, emojis: [] })
   assert.deepEqual(s.roleMenus('g').map((m) => [m.title, m.roles]), [['Pronouns!', ['r2']]])
+  const r = s.addRoleMenu({ guild_id: 'g', channel_id: 'c', message_id: 'm2', title: 'Colours', description: '', roles: ['r1', 'r2'], kind: 'reactions', max_picks: 1, emojis: ['🔴', '<:blue:00000000-0000-7000-8000-000000000001>'], created_by: 'u' })
+  assert.deepEqual(s.roleMenuByMessage('m2'), { ...s.roleMenu(r)!, kind: 'reactions', max_picks: 1, emojis: ['🔴', '<:blue:00000000-0000-7000-8000-000000000001>'] })
+  assert.equal(s.roleMenuByMessage('nope'), undefined)
+  s.deleteRoleMenu(r)
   s.deleteRoleMenu(id)
   assert.equal(s.roleMenus('g').length, 0)
   s.addReminder('u', 'c', 'later', Date.now() + 1000, 'g')
@@ -123,5 +127,21 @@ test('an older database gets the new columns', () => {
   old.close()
   const s = new Store(path)
   assert.deepEqual(s.dueReminders(2).map((r) => [r.text, r.guild_id]), [['kept', null]])
+  s.close()
+})
+
+test('an older database gets the role menu style, limit and emojis, its menus staying select menus', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const path = join(mkdtempSync(join(tmpdir(), 'envoy-old-')), 'old.db')
+  const old = new DatabaseSync(path)
+  old.exec(`CREATE TABLE role_menus (id INTEGER PRIMARY KEY, guild_id TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', roles TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL)`)
+  old.prepare('INSERT INTO role_menus (guild_id, channel_id, message_id, title, roles, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('g', 'c', 'm', 'Old', '["r1"]', 'u', 1)
+  old.close()
+  const s = new Store(path)
+  const m = s.roleMenuByMessage('m')!
+  assert.deepEqual([m.kind, m.max_picks, m.emojis, m.roles], ['select', 0, [], ['r1']])
   s.close()
 })
